@@ -1,0 +1,153 @@
+<!doctype html>
+
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Mark To‑Do List</title>
+  <style>
+    :root{--bg:#0f1724;--card:#0b1220;--accent:#06b6d4;--muted:#94a3b8;--text:#e6eef6}
+    *{box-sizing:border-box}
+    body{font-family:Inter,system-ui,Segoe UI,Roboto,'Helvetica Neue',Arial;color:var(--text);background:linear-gradient(180deg,#061124 0%,#071427 60%);padding:28px;display:flex;align-items:center;justify-content:center;min-height:100vh}
+    .app{width:100%;max-width:720px;background:linear-gradient(180deg,var(--card),#041023);border-radius:12px;padding:20px;box-shadow:0 8px 30px rgba(2,6,23,.6)}
+    h1{margin:0 0 8px 0;font-size:20px;letter-spacing:-0.2px}
+    p.lead{margin:0 0 14px 0;color:var(--muted);font-size:13px}
+    .input-row{display:flex;gap:8px;margin-bottom:14px}
+    input[type=text]{flex:1;padding:10px 12px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:var(--text);outline:none;font-size:14px}
+    button.btn{background:var(--accent);border:none;color:#042026;padding:10px 12px;border-radius:8px;font-weight:600;cursor:pointer}
+    .filters{display:flex;gap:8px;align-items:center;margin-bottom:12px}
+    .filters button{background:transparent;border:1px solid rgba(255,255,255,0.04);color:var(--muted);padding:6px 10px;border-radius:8px;cursor:pointer}
+    .filters button.active{border-color:var(--accent);color:var(--text)}
+    .list{background:rgba(255,255,255,0.02);border-radius:10px;padding:8px;min-height:80px}
+    .task{display:flex;align-items:center;gap:10px;padding:10px;border-radius:8px;margin-bottom:6px}
+    .task:last-child{margin-bottom:0}
+    .task input[type=checkbox]{width:18px;height:18px}
+    .task .title{flex:1}
+    .task.completed .title{opacity:0.6;text-decoration:line-through;color:var(--muted)}
+    .task .actions{display:flex;gap:6px}
+    .icon-btn{background:transparent;border:0;color:var(--muted);padding:8px;border-radius:6px;cursor:pointer}
+    .empty{padding:20px;text-align:center;color:var(--muted)}
+    .count{color:var(--muted);font-size:13px;margin-top:10px}
+    @media (max-width:520px){.app{padding:16px}.input-row{flex-direction:column}button.btn{width:100%}}
+  </style>
+</head>
+<body>
+  <main class="app" role="main">
+    <header>
+      <h1>To‑Do List</h1>
+      <p class="lead">Quick tasks, saved locally in your browser. Press Enter to add.</p>
+    </header><section class="controls">
+  <div class="input-row">
+    <input id="newTask" type="text" placeholder="Add a new task..." aria-label="New task" />
+    <button id="addBtn" class="btn">Add</button>
+  </div>
+
+  <div class="filters">
+    <button data-filter="all" class="active">All</button>
+    <button data-filter="active">Active</button>
+    <button data-filter="completed">Completed</button>
+    <div style="flex:1"></div>
+    <button id="clearCompleted" class="icon-btn" title="Clear completed">Clear completed</button>
+    <button id="reset" class="icon-btn" title="Clear all">Reset</button>
+  </div>
+</section>
+
+<section class="list" id="list" aria-live="polite"></section>
+
+<div class="count" id="count"></div>
+
+  </main>  <script>
+    // Simple To-Do app using localStorage
+    const STORAGE_KEY = 'todoTasks_v1';
+    const newTaskInput = document.getElementById('newTask');
+    const addBtn = document.getElementById('addBtn');
+    const listEl = document.getElementById('list');
+    const countEl = document.getElementById('count');
+    const clearCompletedBtn = document.getElementById('clearCompleted');
+    const resetBtn = document.getElementById('reset');
+    const filterBtns = document.querySelectorAll('.filters button[data-filter]');
+
+    let tasks = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+    let filter = 'all';
+
+    function save(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks)); }
+
+    function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,8); }
+
+    function addTask(title){
+      title = title && title.trim();
+      if(!title) return;
+      tasks.unshift({id:uid(),title,done:false,created:Date.now()});
+      save(); render();
+    }
+
+    function toggleDone(id){
+      const t = tasks.find(x=>x.id===id); if(!t) return; t.done=!t.done; save(); render();
+    }
+
+    function deleteTask(id){ tasks = tasks.filter(x=>x.id!==id); save(); render(); }
+
+    function editTask(id,newTitle){ const t = tasks.find(x=>x.id===id); if(!t) return; t.title=newTitle.trim(); save(); render(); }
+
+    function clearCompleted(){ tasks = tasks.filter(x=>!x.done); save(); render(); }
+    function resetAll(){ if(!confirm('Remove all tasks?')) return; tasks = []; save(); render(); }
+
+    function setFilter(f){ filter=f; filterBtns.forEach(b=>b.classList.toggle('active', b.dataset.filter===f)); render(); }
+
+    function render(){
+      listEl.innerHTML='';
+      const filtered = tasks.filter(t=> filter==='all' ? true : (filter==='active' ? !t.done : t.done));
+      if(filtered.length===0){ listEl.innerHTML = '<div class="empty">No tasks — add one above ✨</div>'; }
+      else{
+        filtered.forEach(task=>{
+          const row = document.createElement('div'); row.className='task'+(task.done?' completed':'');
+
+          const chk = document.createElement('input'); chk.type='checkbox'; chk.checked = !!task.done; chk.addEventListener('change', ()=> toggleDone(task.id));
+          row.appendChild(chk);
+
+          const title = document.createElement('div'); title.className='title'; title.textContent = task.title; title.title = task.title;
+          // double click to edit
+          title.addEventListener('dblclick', ()=> startEdit(title, task.id));
+          row.appendChild(title);
+
+          const actions = document.createElement('div'); actions.className='actions';
+          const editBtn = document.createElement('button'); editBtn.className='icon-btn'; editBtn.textContent='✏️'; editBtn.title='Edit'; editBtn.addEventListener('click', ()=> startEdit(title, task.id));
+          const delBtn = document.createElement('button'); delBtn.className='icon-btn'; delBtn.textContent='🗑️'; delBtn.title='Delete'; delBtn.addEventListener('click', ()=>{ if(confirm('Delete this task?')) deleteTask(task.id); });
+          actions.appendChild(editBtn); actions.appendChild(delBtn);
+          row.appendChild(actions);
+
+          listEl.appendChild(row);
+        });
+      }
+
+      const remaining = tasks.filter(t=>!t.done).length;
+      countEl.textContent = `${remaining} task${remaining===1?'':'s'} remaining • ${tasks.length} total`;
+    }
+
+    function startEdit(titleEl, id){
+      const t = tasks.find(x=>x.id===id); if(!t) return;
+      const input = document.createElement('input'); input.type='text'; input.value = t.title; input.style.width='100%'; input.style.padding='8px'; input.addEventListener('keydown', (e)=>{
+        if(e.key==='Enter'){ finishEdit(); }
+        if(e.key==='Escape'){ render(); }
+      });
+      input.addEventListener('blur', finishEdit);
+
+      function finishEdit(){ const val = input.value.trim(); if(val){ editTask(id, val); } else { deleteTask(id); } }
+
+      titleEl.replaceWith(input); input.focus(); input.select();
+    }
+
+    // Events
+    addBtn.addEventListener('click', ()=>{ addTask(newTaskInput.value); newTaskInput.value=''; newTaskInput.focus(); });
+    newTaskInput.addEventListener('keydown', (e)=>{ if(e.key==='Enter'){ addTask(newTaskInput.value); newTaskInput.value=''; } });
+    clearCompletedBtn.addEventListener('click', ()=>{ if(confirm('Clear completed tasks?')) clearCompleted(); });
+    resetBtn.addEventListener('click', ()=> resetAll());
+    filterBtns.forEach(b=> b.addEventListener('click', ()=> setFilter(b.dataset.filter)));
+
+    // Initial render
+    render();
+
+    // Expose a tiny API for debugging in console
+    window.TODO = {get:()=>tasks,add:addTask,clearCompleted,resetAll,save};
+  </script></body>
+</html>
